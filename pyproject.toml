@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stocklens"
+version = "1.0.0"
+description = "Reconcile shop and warehouse snapshots with a trace back to every count."
+requires-python = ">=3.9"
+readme = "README.md"
+dependencies = []
+
+[project.scripts]
+stocklens = "stocklens.__main__:main"
+
+[tool.setuptools]
+packages = ["stocklens"]
+
+[tool.setuptools.package-data]
+stocklens = ["report.html"]

@@ -1,0 +1,12 @@
+*.py[cod]
+__pycache__/
+.venv/
+.uv-cache/
+*.egg-info/
+build/
+dist/
+.DS_Store
+/out/
+/report.html
+/issues.csv
+/result.json
