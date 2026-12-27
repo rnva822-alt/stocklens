@@ -17,4 +17,4 @@ stocklens = "stocklens.__main__:main"
 packages = ["stocklens"]
 
 [tool.setuptools.package-data]
-stocklens = ["report.html"]
+stocklens = ["report.html", "report.css", "report.js"]

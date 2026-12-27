@@ -21,7 +21,13 @@ def as_json(report: dict, indent=None) -> str:
 
 
 def as_html(report: dict) -> str:
-    template = files("stocklens").joinpath("report.html").read_text(encoding="utf-8")
+    def resource(name: str) -> str:
+        return files("stocklens").joinpath(name).read_text(encoding="utf-8")
+
+    template = resource("report.html")
+    template = template.replace("__CSS__", resource("report.css"))
+    template = template.replace("__JS__", resource("report.js"))
+    # Insert untrusted data last so placeholder-like cell values stay intact.
     data = as_json(report).replace("<", r"\u003c")
     return template.replace("__DATA__", data)
 
