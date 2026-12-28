@@ -22,6 +22,14 @@ function dot(parent, color) {
 const issues = data.items.length - data.summary.match;
 $("#summary").textContent =
   fmt(data.items.length) + " SKUs compared · " + fmt(issues) + " to check";
+if (data.shortage_check) {
+  const check = data.shortage_check;
+  const verdict = check.passed ? "passed" : "failed";
+  const detail = check.no_counts
+    ? "No inventory rows"
+    : `${fmt(check.shortage_pieces)} pieces short · Limit ${fmt(check.max_pieces)} · ${fmt(check.unresolved_skus)} unresolved SKUs`;
+  add($("#summary").parentElement, "p", `Shortage check ${verdict} · ${detail}`);
+}
 for (const [key, [label, color]] of Object.entries(kinds)) {
   const n = data.summary[key];
   if (n)

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .engine import InputError, reconcile
+from .engine import InputError, check_shortage, reconcile
 from .outputs import as_csv, as_html, as_json
 
 
@@ -17,8 +17,13 @@ def main(argv=None) -> int:
     parser.add_argument("-o", "--html", type=Path, default=Path("report.html"))
     parser.add_argument("--json", type=Path, help="Full report with source lines")
     parser.add_argument("--csv", type=Path, help="Only SKUs needing attention")
-    parser.add_argument("--fail-on-issues", action="store_true", help="Exit 1 on any discrepancy")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--fail-on-issues", action="store_true", help="Exit 1 on any discrepancy")
+    policy.add_argument("--max-shortage", type=int, metavar="PIECES",
+                        help="Exit 1 on a larger total shortage, unresolved counts or empty inputs")
     args = parser.parse_args(argv)
+    if args.max_shortage is not None and args.max_shortage < 0:
+        parser.error("--max-shortage must be non-negative")
     try:
         paths = [p for p in (args.shop, args.warehouse, args.catalog, args.html,
                              args.csv, args.json) if p is not None]
@@ -27,6 +32,8 @@ def main(argv=None) -> int:
                 or len({(f.st_dev, f.st_ino) for f in existing}) != len(existing)):
             raise InputError("use distinct paths for all inputs and outputs")
         report = reconcile(args.shop, args.warehouse, args.catalog)
+        if args.max_shortage is not None:
+            report["shortage_check"] = check_shortage(report, args.max_shortage)
         results = {args.html: as_html(report)}
         if args.csv:
             results[args.csv] = as_csv(report)
@@ -51,6 +58,15 @@ def main(argv=None) -> int:
     count = len(report["items"])
     issues = count - report["summary"]["match"]
     print(f"{count} SKUs · {issues} need attention · {args.html}")
+    if args.max_shortage is not None:
+        check = report["shortage_check"]
+        verdict = "PASS" if check["passed"] else "FAIL"
+        detail = "no inventory rows" if check["no_counts"] else (
+            f"{check['shortage_pieces']} pieces short across {check['shortage_skus']} SKUs"
+            f" · limit {check['max_pieces']} · {check['unresolved_skus']} unresolved SKUs"
+        )
+        print(f"Shortage check {verdict} · {detail}")
+        return 0 if check["passed"] else 1
     return 1 if args.fail_on_issues and issues else 0
 
 

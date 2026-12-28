@@ -52,6 +52,28 @@ A missing SKU field or an ambiguous catalog stops the run. Products absent from 
 
 Add `--fail-on-issues` to return exit code **1** when any SKU needs attention. Reports are still written. Normal completion returns **0**, while bad inputs or an output failure return **2**.
 
+### Set a shortage limit
+
+If the shop can tolerate a small shortage, use `--max-shortage PIECES` in place of `--fail-on-issues`. StockLens adds up the missing pieces across SKUs after converting cases. Five spare pens cannot cover a shortage of five notebooks.
+
+```sh
+python3 -m stocklens examples/shop.csv examples/warehouse.csv \
+  --catalog examples/catalog.csv --max-shortage 25 \
+  --html out/check.html --json out/check.json
+```
+
+The sample deliberately exits with **1**. It has 23 confirmed missing pieces across two SKUs, which fits the limit. Three other SKUs have unresolved counts, so the true shortage is still unknown. The HTML report shows the verdict and `shortage_check` in the JSON report records the limit, confirmed shortage, affected and unresolved SKU counts, and pass status.
+
+| Situation | Exit code |
+| --- | ---: |
+| Every observed SKU has reliable counts and the total shortage is at or below the limit | 0 |
+| The shortage exceeds the limit, a count is missing or under review, or both exports have no rows | 1 |
+| The limit is invalid, the input cannot be parsed, or a report cannot be written | 2 |
+
+Use `--max-shortage 0` to block overselling while allowing extra warehouse stock. A product omitted from both exports is invisible to the check. Compare the expected SKU list upstream if you need a completeness guarantee.
+
+## Implementation and tests
+
 The [engine](stocklens/engine.py) groups rows in memory and sorts the findings. Retaining all source lines makes the report auditable and means memory use grows with the two inputs. Keep reports private if the underlying exports contain sensitive stock data.
 
 Run `python3 -m unittest discover -s tests -v` to check reconciliation, CLI behavior and export safety. GitHub Actions also installs the package and saves a sample report with each build.

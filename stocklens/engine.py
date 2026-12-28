@@ -152,3 +152,27 @@ def reconcile(shop: Path, warehouse: Path, catalog: Path) -> dict:
         "summary": {status: counts[status] for status in order},
         "items": [asdict(r) for r in findings],
     }
+
+
+def check_shortage(report: dict, limit: int) -> dict:
+    """Count only proven shortages. Unresolved counts prevent a passing check."""
+    if limit < 0:
+        raise ValueError("shortage limit must be non-negative")
+    shortage = affected = unresolved = 0
+    for item in report["items"]:
+        gap = item["difference"]
+        if gap is None:
+            unresolved += 1
+        elif gap < 0:
+            # Extra pieces of another SKU cannot fulfill this SKU's orders.
+            shortage -= gap
+            affected += 1
+    empty = not report["items"]
+    return {
+        "max_pieces": limit,
+        "shortage_pieces": shortage,
+        "shortage_skus": affected,
+        "unresolved_skus": unresolved,
+        "no_counts": empty,
+        "passed": not empty and unresolved == 0 and shortage <= limit,
+    }

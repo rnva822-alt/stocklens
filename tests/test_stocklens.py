@@ -109,6 +109,54 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(report["summary"], {"delta": 3, "review": 1, "missing": 2, "match": 10})
         self.assertEqual(len(list(csv.DictReader(io.StringIO(as_csv(report))))), 6)
 
+    def shortage_run(self, limit):
+        html = self.root / "report.html"
+        raw = self.root / "report.json"
+        args = [self.shop, self.store, "--catalog", self.catalog,
+                "--html", html, "--json", raw, "--max-shortage", limit]
+        console = io.StringIO()
+        with redirect_stdout(console), redirect_stderr(io.StringIO()):
+            code = main(list(map(str, args)))
+        report = json.loads(raw.read_text(encoding="utf-8"))
+        embedded = html.read_text(encoding="utf-8").split('type="application/json">')[1]
+        self.assertEqual(json.loads(embedded.split("</script>")[0]), report)
+        self.assertIn("PASS" if code == 0 else "FAIL", console.getvalue())
+        self.assertEqual(code == 0, report["shortage_check"]["passed"])
+        return code, report["shortage_check"]
+
+    def test_shortage_budget_does_not_net_different_skus(self):
+        self.set_counts("01,A,3,case\n02,A,1,each", "01,B,19,each\n02,B,6,each")
+        code, check = self.shortage_run(4)
+        self.assertEqual(code, 1)
+        self.assertEqual(check["shortage_pieces"], 5)
+        self.assertEqual(check["shortage_skus"], 1)
+        self.assertEqual(self.shortage_run(5)[0], 0)
+        self.set_counts("01,A,3,case\n02,A,4,each", "01,B,19,each\n02,B,2,each")
+        self.assertEqual(self.shortage_run(6)[1]["shortage_pieces"], 7)
+
+    def test_shortage_budget_requires_known_counts(self):
+        for rows in ("02,Y,0,each", "01,Y,3,each\n01,Y,3,each"):
+            with self.subTest(rows=rows):
+                self.set_counts("01,X,0,each", rows)
+                code, check = self.shortage_run(1000)
+                self.assertEqual(code, 1)
+                self.assertGreater(check["unresolved_skus"], 0)
+                self.assertEqual(check["shortage_pieces"], 0)
+        self.set_counts("", "")
+        code, check = self.shortage_run(0)
+        self.assertEqual(code, 1)
+        self.assertTrue(check["no_counts"])
+        self.set_counts("01,X,0,each", "01,Y,4,each")
+        self.assertEqual(self.shortage_run(0)[0], 0)
+
+    def test_shortage_flag_validation(self):
+        args = list(map(str, [self.shop, self.store, "--catalog", self.catalog, "--max-shortage"]))
+        for extra in (["-1"], ["1.5"], ["2", "--fail-on-issues"]):
+            with self.subTest(extra=extra), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main(args + extra)
+                self.assertEqual(error.exception.code, 2)
+
     def test_cli(self):
         html, raw, issues = (self.root / f"out/test.{ext}" for ext in ["html", "json", "csv"])
         args = list(map(str, [self.shop, self.store, "--catalog", self.catalog, "--html",
@@ -116,6 +164,7 @@ class InventoryTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             self.assertEqual(main(args), 0)
             self.assertTrue(html.is_file() and issues.is_file())
+            self.assertNotIn("shortage_check", json.loads(raw.read_text(encoding="utf-8")))
             self.set_counts("01,X,10,each", "01,Y,16,each")
             self.assertEqual(main(args), 1)
             self.assertEqual(json.loads(raw.read_text(encoding="utf-8"))["items"][0]["difference"], 6)
